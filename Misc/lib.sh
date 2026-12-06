@@ -6,7 +6,7 @@
 #   first-run installer) and maintenance.sh (interactive menu) source this
 #   file, so there is a single source of truth for every command that runs.
 #
-#   Targets: Ubuntu 24.04 (apt) and RHEL/Rocky/Alma (dnf). macOS dropped.
+#   Targets: Ubuntu 24.04 / 26.04 (apt) and RHEL/Rocky/Alma (dnf). macOS dropped.
 
 # ---------------------------------------------------------------------------
 # Paths & environment
@@ -16,6 +16,16 @@ DOTFILES_ROOT="$(dirname "$LIB_DIR")"
 # Allow callers (setup.sh) to override; default to the obvious values.
 : "${HomeDirectory:=$HOME}"
 : "${CurrentUser:=$USER}"
+
+# Tools this installer drops into ~/.local/bin (nvim, fnm, uv, starship, claude)
+# and ~/.cargo/bin must be visible to the later steps of the same run. On a
+# fresh machine the login PATH has neither yet (Ubuntu's ~/.profile only adds
+# ~/.local/bin when it already exists), so e.g. the Node-via-fnm step and
+# setup_neovim would be skipped as "not found" right after installing them.
+_path_prepend() { case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac; }
+_path_prepend "$HomeDirectory/.cargo/bin"
+_path_prepend "$HomeDirectory/.local/bin"
+export PATH
 
 GIT_EMAIL="wildfootw@wildfoo.tw"
 GIT_NAME="WildfootW"
@@ -232,9 +242,10 @@ _link_one() {
     fi
 }
 
-# [4] Toolchains: fnm (node), uv (python), starship (prompt)
+# [4] Toolchains: fnm (node), uv (python), rustup (rust), starship (prompt),
+#     Claude Code
 install_toolchains() {
-    title "Install toolchains (fnm / uv / starship)"
+    title "Install toolchains (fnm / uv / rustup / starship / claude)"
     mkdir -p "$HomeDirectory/.local/bin"
 
     if command -v fnm >/dev/null 2>&1; then
@@ -281,6 +292,81 @@ install_toolchains() {
         run_cmd "Install starship prompt to ~/.local/bin" \
             bash -c "curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b '$HomeDirectory/.local/bin'"
     fi
+
+    # Rust via rustup. --no-modify-path: zshrc already puts ~/.cargo/bin on
+    # PATH, so the installer must not append `. ~/.cargo/env` to ~/.profile,
+    # ~/.bashrc and ~/.zshenv (it did on the previous machine).
+    if command -v rustup >/dev/null 2>&1 || [ -x "$HomeDirectory/.cargo/bin/rustup" ]; then
+        info "rustup already installed"
+    else
+        run_cmd "Install Rust (rustup + stable toolchain) to ~/.cargo" \
+            bash -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path"
+    fi
+
+    # Claude Code — native installer, lands in ~/.local/bin/claude.
+    if command -v claude >/dev/null 2>&1 || [ -x "$HomeDirectory/.local/bin/claude" ]; then
+        info "claude already installed"
+    else
+        run_cmd "Install Claude Code (native installer) to ~/.local/bin" \
+            bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
+    fi
+}
+
+# [11] Everyday ops / network CLI tools. Not needed to bootstrap the shell, so
+# this is its own step. Plain packages come from the distro; gh and glab come
+# from upstream apt repos because the distro builds lag far behind (Ubuntu
+# 26.04 ships gh 2.46 / glab 1.53).
+install_cli_tools() {
+    title "Install CLI tools (ansible / network utils / gh / glab)"
+    case "$PKG_FAMILY" in
+        apt)
+            # bind9-dnsutils = dig / nslookup (the old `dnsutils` name is gone
+            # in 26.04). mtr-tiny = mtr without the GTK dependencies.
+            pkg_install ansible sshpass nmap mtr-tiny bind9-dnsutils wget gnupg \
+                python3-venv python3-pip
+            _install_gh_apt
+            _install_glab_apt
+            ;;
+        dnf|yum)
+            pkg_install ansible-core sshpass nmap mtr bind-utils wget gnupg2
+            warn "gh / glab are not automated on $PKG_FAMILY — add their upstream repos by hand."
+            ;;
+        *) err "Unsupported distro for automatic package install."; return 1 ;;
+    esac
+}
+
+# gh from the official GitHub CLI apt repo (cli.github.com).
+_install_gh_apt() {
+    if command -v gh >/dev/null 2>&1 && [ -f /etc/apt/sources.list.d/github-cli.list ]; then
+        info "gh already installed from the GitHub CLI repo"
+        return 0
+    fi
+    run_cmd "Add the official GitHub CLI apt repo and install gh" bash -c '
+        set -e
+        sudo mkdir -p -m 755 /etc/apt/keyrings
+        out=$(mktemp)
+        wget -nv -O"$out" https://cli.github.com/packages/githubcli-archive-keyring.gpg
+        sudo install -m 644 "$out" /etc/apt/keyrings/githubcli-archive-keyring.gpg
+        rm -f "$out"
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+            | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+        sudo apt-get update
+        sudo apt-get install -y gh'
+}
+
+# glab from WakeMeOps, a third-party apt repo that tracks upstream releases.
+# Its install script writes /etc/apt/sources.list.d/wakemeops.sources and the
+# key to /etc/apt/keyrings, but does not create that directory itself.
+_install_glab_apt() {
+    if command -v glab >/dev/null 2>&1 && [ -f /etc/apt/sources.list.d/wakemeops.sources ]; then
+        info "glab already installed from WakeMeOps"
+        return 0
+    fi
+    run_cmd "Add the WakeMeOps apt repo (third-party) and install glab" bash -c '
+        set -e
+        sudo mkdir -p -m 755 /etc/apt/keyrings
+        curl -sSL https://raw.githubusercontent.com/upciti/wakemeops/main/assets/install_repository | sudo bash
+        sudo apt-get install -y glab'
 }
 
 # [5] Nerd Font (Iosevka Term, Nerd Fonts v3 release archive)
@@ -402,11 +488,21 @@ health_check() {
 
     echo "Binaries:"
     local bin
-    for bin in zsh tmux nvim git curl fzf ctags fnm node uv tree-sitter starship; do
+    for bin in zsh tmux nvim git curl fzf ctags fnm node uv tree-sitter starship cargo claude; do
         if command -v "$bin" >/dev/null 2>&1; then
             printf '  \033[1;32m✓\033[0m %-10s %s\n' "$bin" "$(command -v "$bin")"
         else
             printf '  \033[1;31m✗\033[0m %-10s missing\n' "$bin"
+        fi
+    done
+
+    # Installed by "Install CLI tools" — optional, so a miss is only a warning.
+    echo "CLI tools (optional):"
+    for bin in ansible sshpass nmap mtr dig gh glab; do
+        if command -v "$bin" >/dev/null 2>&1; then
+            printf '  \033[1;32m✓\033[0m %-10s %s\n' "$bin" "$(command -v "$bin")"
+        else
+            printf '  \033[1;33m!\033[0m %-10s not installed\n' "$bin"
         fi
     done
 
@@ -421,6 +517,7 @@ health_check() {
         ".zshrc:Zshell/zshrc"
         ".config/starship.toml:Zshell/starship.toml"
         ".tmux.conf:Tmux/tmux.conf"
+        ".tmux.conf.local:Tmux/tmux.conf.local"
         ".ssh/config:SecureShell/ssh-config"
         ".config/nvim:Neovim"
     )
@@ -463,6 +560,9 @@ run_all() {
     # skips, leaving the shell unconfigured.
     link_dotfiles
     install_toolchains
+    if confirm "Install ops / network CLI tools (ansible, nmap, mtr, dig, gh, glab)?"; then
+        install_cli_tools
+    fi
     install_font
     setup_zsh
     configure_git

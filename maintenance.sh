@@ -20,13 +20,14 @@ menu() {
    [1]  Install system packages      (apt / dnf, incl. Neovim)
    [2]  Init & update git submodules
    [3]  Link dotfiles into \$HOME      (symlink, never overwrites)
-   [4]  Install toolchains            (fnm / uv / starship)
+   [4]  Install toolchains            (fnm / uv / rustup / starship / claude)
    [5]  Install Nerd Font             ($NERD_FONT_NAME $NERD_FONT_VERSION)
    [6]  Setup Neovim                  (lazy.nvim sync)
    [7]  Setup ZSH plugins + chsh
    [8]  Configure git
    [9]  Setup SSH key                 (~/.ssh/id_ed25519)
    [10] Create dirs                   (Workplace / Cybersecurity / .local/bin)
+   [11] Install CLI tools             (ansible / nmap / mtr / dig / gh / glab)
    [M]  Switch APT mirror             (-> mirror.twds.com.tw, Ubuntu only)
    [A]  Run ALL (full install)
    [H]  Health check / audit          (read-only)
@@ -50,6 +51,7 @@ while true; do
         8)  configure_git ;;
         9)  setup_ssh ;;
         10) make_dirs ;;
+        11) install_cli_tools ;;
         [Mm]) set_apt_mirror ;;
         [Aa]) run_all ;;
         [Hh]) health_check ;;

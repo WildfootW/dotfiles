@@ -31,8 +31,10 @@ setopt correct
 # up, and WSL / Docker Desktop / snap inject paths (e.g. the docker credential
 # helper, /snap/bin) that we must keep. `typeset -U` de-dupes; the trailing
 # standard dirs are a fallback for the rare minimal-PATH shell.
+# ~/.cargo/bin is here because rustup is installed with --no-modify-path, so
+# nothing else puts it on PATH.
 typeset -U path
-path=("$HOME/.local/bin" $path /usr/local/bin /usr/local/sbin /usr/bin /bin /usr/sbin /sbin)
+path=("$HOME/.local/bin" "$HOME/.cargo/bin" $path /usr/local/bin /usr/local/sbin /usr/bin /bin /usr/sbin /sbin)
 export PATH
 
 source $ZSH/oh-my-zsh.sh

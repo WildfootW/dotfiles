@@ -1,6 +1,6 @@
 # dotfiles
 
-WildfootW's personal dotfiles. **Linux only** — Ubuntu 24.04 (apt) and
+WildfootW's personal dotfiles. **Linux only** — Ubuntu 24.04 / 26.04 (apt) and
 RHEL / Rocky / Alma (dnf). macOS support has been removed.
 
 Installation symlinks the configs in this repo into `$HOME` (e.g.
@@ -16,7 +16,8 @@ Installation symlinks the configs in this repo into `$HOME` (e.g.
 | Tmux    | [oh-my-tmux](https://github.com/gpakosz/.tmux) (submodule) |
 | Git     | global config + aliases |
 | SSH     | single `~/.ssh/id_ed25519` key, `AddKeysToAgent yes` |
-| Toolchains | **fnm** (Node), **uv** (Python), via shell init |
+| Toolchains | **fnm** (Node), **uv** (Python), **rustup** (Rust), Claude Code |
+| CLI tools | ansible, sshpass, nmap, mtr, dig, **gh**, **glab** (optional step) |
 
 ## Install
 
@@ -42,11 +43,11 @@ upkeep — re-run any single step, or audit the environment:
 ```
 
 ```
-[1] Install system packages   [6]  Setup Neovim         [M] Switch APT mirror
-[2] Init/update submodules     [7]  Setup ZSH + chsh     [A] Run ALL
-[3] Link dotfiles              [8]  Configure git        [H] Health check
-[4] Install toolchains         [9]  Setup SSH key        [Q] Quit
-[5] Install Nerd Font          [10] Create dirs
+[1] Install system packages   [6]  Setup Neovim         [11] Install CLI tools
+[2] Init/update submodules     [7]  Setup ZSH + chsh     [M]  Switch APT mirror
+[3] Link dotfiles              [8]  Configure git        [A]  Run ALL
+[4] Install toolchains         [9]  Setup SSH key        [H]  Health check
+[5] Install Nerd Font          [10] Create dirs          [Q]  Quit
 ```
 
 All actual logic lives in [Misc/lib.sh](Misc/lib.sh); both `setup.sh` and
@@ -71,11 +72,20 @@ Neovim is installed from the **official release tarball** into `~/.local`
 `neovim-ppa/stable` has no `neovim` build for 24.04 (noble), so apt would
 silently keep the distro's 0.9.5, which is too old for this Lua config. The
 tarball is self-contained and needs no sudo. `~/.local/bin` is first on `PATH`
-so it wins over any apt-installed `nvim`.
+so it wins over any apt-installed `nvim`. (Ubuntu 26.04 does ship a recent
+enough `neovim` in apt, but the tarball is used everywhere for consistency.)
 
 Toolchains are installed via their official installers (printed and confirmed
-before running): **fnm**, **uv**, **starship**. A **Nerd Font** (Iosevka Term,
-Nerd Fonts v3) is downloaded to `~/.local/share/fonts`.
+before running): **fnm**, **uv**, **starship**, **rustup** (with
+`--no-modify-path`; `zshrc` adds `~/.cargo/bin` itself) and **Claude Code**.
+A **Nerd Font** (Iosevka Term, Nerd Fonts v3) is downloaded to
+`~/.local/share/fonts`.
+
+The optional **CLI tools** step (`install_cli_tools`, menu `[11]`) installs
+ansible, sshpass, nmap, mtr, dig, python3-venv/pip from the distro, plus `gh`
+from the official GitHub CLI apt repo and `glab` from the third-party
+[WakeMeOps](https://docs.wakemeops.com/) apt repo — the distro builds of both
+lag far behind upstream.
 
 ## Troubleshooting
 

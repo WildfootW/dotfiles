@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Personal dotfiles for WildfootW. **Linux only** — Ubuntu 24.04 (apt) and
+Personal dotfiles for WildfootW. **Linux only** — Ubuntu 24.04 / 26.04 (apt) and
 RHEL / Rocky / Alma (dnf); macOS support was removed. Installation symlinks
 configs from this repo into `$HOME` (e.g. `Zshell/zshrc` → `~/.zshrc`). The repo
 is expected to resolve at `~/dotfiles`; the installer creates that symlink if
@@ -20,7 +20,9 @@ Two thin entry points source it:
 
 `Misc/lib.sh` defines (and both entry points expose):
 `install_packages` · `install_neovim` · `init_submodules` · `link_dotfiles` ·
-`install_toolchains` (fnm/uv/starship) · `install_font` · `setup_neovim` ·
+`install_toolchains` (fnm/uv/rustup/starship/claude) · `install_cli_tools`
+(ansible, net utils, gh, glab — optional in `run_all`) · `install_font` ·
+`setup_neovim` ·
 `setup_zsh` · `configure_git` · `setup_ssh` · `make_dirs` · `health_check` · `run_all`.
 
 When adding an install step, add a function to `Misc/lib.sh` and wire it into
@@ -37,7 +39,8 @@ Key conventions in `lib.sh`:
 `Zshell/zshrc` is self-contained (no OS branching — both targets are Linux).
 oh-my-zsh is the framework, but the **prompt is starship** (`ZSH_THEME=""`,
 `eval "$(starship init zsh)"` at the end; config in `Zshell/starship.toml`).
-Toolchains are wired here: `fnm env`, `uv` completions, `fzf --zsh`. Distro
+Toolchains are wired here: `fnm env`, `uv` completions, `fzf --zsh`, and
+`~/.cargo/bin` on `PATH` (rustup is installed with `--no-modify-path`). Distro
 differences use `command -v apt-get/dnf` guards. Env vars live in
 `Misc/environment_variable.sh` (sourced by zshrc).
 
