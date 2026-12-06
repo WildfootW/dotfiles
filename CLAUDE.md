@@ -34,6 +34,7 @@ Key conventions in `lib.sh`:
 - **Symlinking**: a single `src:dst` table in `link_dotfiles` drives `_link_one`, which is non-destructive (detects conflicts, never overwrites). Add new links to that table, not as bespoke code.
 - **Interactivity**: `confirm "msg" [auto]` for y/N; `run_cmd "desc" cmd...` prints a command and confirms before running. All external `curl | sh` installers go through this.
 - **Unattended mode** (`assume_yes`): `confirm` returns its `auto` answer (default `y`) without reading the terminal. Give a new prompt `n` when "yes" would redo finished work. Anything that would still block on input needs its own `assume_yes` branch — see `ensure_sudo`, the `sudo chsh` in `setup_zsh`, and `setup_ssh`, which never generates a key unattended.
+- **`pipefail`**: both entry points run with `set -o pipefail`, so never test `cmd | grep -q …` — grep exits at the first match, `cmd` dies of SIGPIPE and the test reads as "no match". Use `cmd | grep … >/dev/null`.
 
 ## Shell config
 

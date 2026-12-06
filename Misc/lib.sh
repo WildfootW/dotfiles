@@ -170,7 +170,11 @@ install_packages() {
 # zshrc exports LANG/LC_ALL=en_US.UTF-8 — make sure that locale actually exists,
 # otherwise perl/locale-aware tools warn and fall back to the C locale.
 ensure_locale() {
-    if locale -a 2>/dev/null | grep -qiE 'en_US\.utf-?8'; then
+    # NOTE (applies to every `cmd | grep` test in this file): the entry points
+    # run with `set -o pipefail`, so never use `grep -q` on a pipe. It exits at
+    # the first match, the producer dies of SIGPIPE (141) and the whole test
+    # reads as "no match". Let grep drain its input: `grep ... >/dev/null`.
+    if locale -a 2>/dev/null | grep -iE 'en_US\.utf-?8' >/dev/null; then
         info "locale en_US.UTF-8 already generated"
         return 0
     fi
@@ -305,7 +309,7 @@ install_toolchains() {
     # Node LTS via fnm — needed by Node-based LSP servers (pyright,
     # bash-language-server) that mason installs inside Neovim.
     if command -v fnm >/dev/null 2>&1; then
-        if fnm ls 2>/dev/null | grep -qE 'v[0-9]+\.'; then
+        if fnm ls 2>/dev/null | grep -E 'v[0-9]+\.' >/dev/null; then
             info "fnm: a Node version is already installed"
         else
             run_cmd "Install Node LTS via fnm and set it as the default" \
@@ -412,7 +416,7 @@ install_font() {
         warn "(Windows Terminal / VS Code) renders with WINDOWS fonts. Install the"
         warn "Nerd Font on Windows too, then set it as the terminal font."
     fi
-    if fc-list 2>/dev/null | grep -qi "$NERD_FONT_NAME Nerd Font"; then
+    if fc-list 2>/dev/null | grep -i "$NERD_FONT_NAME Nerd Font" >/dev/null; then
         info "$NERD_FONT_NAME Nerd Font already installed"
         confirm "Reinstall anyway?" n || return 0
     fi
@@ -531,6 +535,13 @@ make_dirs() {
 health_check() {
     title "Health check (read-only)"
 
+    # node lives in fnm's per-shell directory, which only `fnm env` (run by
+    # zshrc) puts on PATH. Load it here, or node reads as missing whenever
+    # this runs from setup.sh or any shell that is not the configured zsh.
+    if ! command -v node >/dev/null 2>&1 && command -v fnm >/dev/null 2>&1; then
+        eval "$(fnm env --shell bash 2>/dev/null)"
+    fi
+
     echo "Binaries:"
     local bin
     for bin in zsh tmux nvim git curl fzf ctags fnm node uv tree-sitter starship cargo claude; do
@@ -580,7 +591,7 @@ health_check() {
     done
 
     echo "Fonts:"
-    if fc-list 2>/dev/null | grep -qi "Nerd Font"; then
+    if fc-list 2>/dev/null | grep -i "Nerd Font" >/dev/null; then
         printf '  \033[1;32m✓\033[0m Nerd Font present\n'
     else
         printf '  \033[1;31m✗\033[0m no Nerd Font found\n'
