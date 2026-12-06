@@ -15,7 +15,7 @@ the clone lives elsewhere, because configs reference `$HOME/dotfiles`.
 There is **one source of truth** for all actionable logic: [Misc/lib.sh](Misc/lib.sh).
 Two thin entry points source it:
 
-- [setup.sh](setup.sh) — **first-run one-shot**. Prompts for user/home, then runs `run_all`.
+- [setup.sh](setup.sh) — **first-run one-shot**. Prompts for user/home, then runs `run_all`. `--yes` runs it unattended (sets `DOTFILES_ASSUME_YES=1`).
 - [maintenance.sh](maintenance.sh) — **interactive menu**, a superset of setup. Each menu item calls one lib function; also offers a read-only `health_check`.
 
 `Misc/lib.sh` defines (and both entry points expose):
@@ -32,7 +32,8 @@ Do **not** re-create per-component `setup.sh` scripts — that pattern was remov
 Key conventions in `lib.sh`:
 - **Distro detection**: `source check_distribution.sh`, then `PKG_FAMILY` is set by probing `apt-get`/`dnf`/`yum`. `pkg_install` dispatches on it.
 - **Symlinking**: a single `src:dst` table in `link_dotfiles` drives `_link_one`, which is non-destructive (detects conflicts, never overwrites). Add new links to that table, not as bespoke code.
-- **Interactivity**: `confirm "msg"` for y/N; `run_cmd "desc" cmd...` prints a command and confirms before running. All external `curl | sh` installers go through this.
+- **Interactivity**: `confirm "msg" [auto]` for y/N; `run_cmd "desc" cmd...` prints a command and confirms before running. All external `curl | sh` installers go through this.
+- **Unattended mode** (`assume_yes`): `confirm` returns its `auto` answer (default `y`) without reading the terminal. Give a new prompt `n` when "yes" would redo finished work. Anything that would still block on input needs its own `assume_yes` branch — see `ensure_sudo`, the `sudo chsh` in `setup_zsh`, and `setup_ssh`, which never generates a key unattended.
 
 ## Shell config
 

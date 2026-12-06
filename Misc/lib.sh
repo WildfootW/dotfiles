@@ -49,9 +49,20 @@ warn()  { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
 err()   { printf '\033[1;31m[x]\033[0m %s\n' "$*" >&2; }
 title() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 
-# confirm "message"  -> returns 0 on yes, 1 on no (default: no)
+# Unattended mode: `./setup.sh --yes` (or DOTFILES_ASSUME_YES=1) answers every
+# prompt with its automatic answer instead of reading the terminal.
+assume_yes() { [ "${DOTFILES_ASSUME_YES:-0}" = 1 ]; }
+
+# confirm "message" [auto]  -> returns 0 on yes, 1 on no (default: no)
+# `auto` (y|n, default y) is the answer used in unattended mode. Pass n for
+# prompts where "yes" means redoing something that is already done.
 confirm() {
-    local reply
+    local reply auto="${2:-y}"
+    if assume_yes; then
+        printf '\033[1;34m[?]\033[0m %s [auto: %s]\n' "$1" "$auto"
+        [ "$auto" = y ]
+        return
+    fi
     printf '\033[1;34m[?]\033[0m %s [y/N] ' "$1"
     read -r reply
     [[ "$reply" =~ ^[Yy]$ ]]
@@ -71,11 +82,35 @@ run_cmd() {
 # pkg_install pkg...  -> install packages with the detected package manager
 pkg_install() {
     case "$PKG_FAMILY" in
-        apt) sudo apt-get install -y "$@" ;;
+        apt)
+            if assume_yes; then
+                # No debconf dialogs (tzdata, service restarts) in unattended mode.
+                sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+            else
+                sudo apt-get install -y "$@"
+            fi
+            ;;
         dnf) sudo dnf install -y "$@" ;;
         yum) sudo yum install -y "$@" ;;
         *)   err "Unknown package manager; install manually: $*"; return 1 ;;
     esac
+}
+
+# ensure_sudo -> in unattended mode, make sure sudo will not stop the run to
+# ask for a password halfway through: ask once up front if needed, then keep
+# the timestamp fresh until this script exits. No-op in interactive mode.
+ensure_sudo() {
+    assume_yes || return 0
+    if ! sudo -n true 2>/dev/null; then
+        info "sudo needs your password once; the rest of the run is unattended."
+        if ! sudo -v; then
+            err "Could not get sudo. Run from a terminal, or without --yes."
+            return 1
+        fi
+    fi
+    # Downloads can outlast sudo's default 15-minute timestamp.
+    ( while kill -0 "$$" 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 60; done ) &
+    disown 2>/dev/null || true
 }
 
 # ---------------------------------------------------------------------------
@@ -162,7 +197,7 @@ install_neovim() {
     title "Install Neovim (official release tarball -> ~/.local)"
     if command -v nvim >/dev/null 2>&1; then
         info "nvim found: $(nvim --version | head -1)"
-        confirm "Reinstall / upgrade to latest release anyway?" || return 0
+        confirm "Reinstall / upgrade to latest release anyway?" n || return 0
     fi
     local url="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz"
     local dest="$HomeDirectory/.local/share/nvim-release"
@@ -379,7 +414,7 @@ install_font() {
     fi
     if fc-list 2>/dev/null | grep -qi "$NERD_FONT_NAME Nerd Font"; then
         info "$NERD_FONT_NAME Nerd Font already installed"
-        confirm "Reinstall anyway?" || return 0
+        confirm "Reinstall anyway?" n || return 0
     fi
     local fontdir="$HomeDirectory/.local/share/fonts/$NERD_FONT_NAME"
     local url="https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONT_VERSION/$NERD_FONT_NAME.tar.xz"
@@ -421,7 +456,12 @@ setup_zsh() {
     if [ "$(basename "$SHELL")" = "zsh" ]; then
         info "default shell is already zsh"
     elif confirm "Change default shell to zsh for $CurrentUser?"; then
-        chsh -s "$(command -v zsh)" "$CurrentUser"
+        if assume_yes; then
+            # Plain chsh asks for the user's password; via sudo it does not.
+            sudo chsh -s "$(command -v zsh)" "$CurrentUser"
+        else
+            chsh -s "$(command -v zsh)" "$CurrentUser"
+        fi
     fi
 }
 
@@ -459,6 +499,11 @@ setup_ssh() {
 
     if [ -f "$keyfile" ]; then
         info "Key already exists: $keyfile (not overwriting)"
+    elif assume_yes; then
+        # A key needs a passphrase typed by a human; never make one unattended.
+        warn "No SSH key at $keyfile — not generating one in unattended mode."
+        warn "Copy an existing key there, or run ./maintenance.sh -> [9]."
+        return 0
     elif confirm "Generate a new ed25519 key (you will be asked for a passphrase)?"; then
         # No -N "" : prompt interactively so the key is passphrase-protected.
         ssh-keygen -t ed25519 -C "$GIT_EMAIL" -f "$keyfile"
@@ -552,6 +597,7 @@ _check_path() {
 
 # Full install used by setup.sh and the [A] menu entry.
 run_all() {
+    ensure_sudo || return 1
     set_apt_mirror
     install_packages
     init_submodules
@@ -570,5 +616,9 @@ run_all() {
     make_dirs
     setup_neovim
     title "All steps complete"
+    # Nobody watched an unattended run scroll by, so end with the audit.
+    if assume_yes; then
+        health_check
+    fi
     info "Open a new terminal (or 'exec zsh') to pick up the new shell config."
 }

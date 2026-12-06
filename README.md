@@ -27,6 +27,24 @@ cd ~/dotfiles
 ./setup.sh          # first-run one-shot: full install end to end
 ```
 
+For an unattended install (no prompts), pass `--yes`:
+
+```bash
+./setup.sh --yes
+```
+
+Every prompt then takes its automatic answer: installers run, conflicting
+files are backed up to `*.bak` and replaced by the symlink, and "reinstall?"
+questions are answered no. Two things stay deliberate:
+
+- **sudo** may ask for your password once, at the very start (not at all if
+  the credentials are cached or sudo is passwordless).
+- **No SSH key is generated** — that needs a passphrase from a human. Put an
+  existing key at `~/.ssh/id_ed25519` first, or run `./maintenance.sh` → `[9]`
+  afterwards.
+
+The run ends with the read-only health check so you can see what landed.
+
 After cloning over HTTPS you can switch the remote to SSH:
 
 ```bash
