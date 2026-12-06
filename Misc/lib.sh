@@ -29,7 +29,7 @@ export PATH
 
 GIT_EMAIL="wildfootw@wildfoo.tw"
 GIT_NAME="WildfootW"
-NERD_FONT_VERSION="v3.4.0"
+NERD_FONT_VERSION="v3.5.1"
 NERD_FONT_NAME="IosevkaTerm"   # IosevkaTerm.tar.xz from the Nerd Fonts release
 APT_MIRROR="https://mirror.twds.com.tw/ubuntu"   # Taiwan mirror (faster locally)
 
@@ -76,6 +76,15 @@ run_cmd() {
         "$@"
     else
         warn "skipped"
+    fi
+}
+
+# node lives in fnm's per-shell directory, which only `fnm env` (run by
+# zshrc) puts on PATH. Load it for this process, or node / npm read as missing
+# whenever we run from setup.sh or any shell that is not the configured zsh.
+_load_fnm_env() {
+    if ! command -v node >/dev/null 2>&1 && command -v fnm >/dev/null 2>&1; then
+        eval "$(fnm env --shell bash 2>/dev/null)"
     fi
 }
 
@@ -398,14 +407,44 @@ _install_gh_apt() {
 # key to /etc/apt/keyrings, but does not create that directory itself.
 _install_glab_apt() {
     if command -v glab >/dev/null 2>&1 && [ -f /etc/apt/sources.list.d/wakemeops.sources ]; then
+        _pin_wakemeops
         info "glab already installed from WakeMeOps"
         return 0
     fi
-    run_cmd "Add the WakeMeOps apt repo (third-party) and install glab" bash -c '
+    run_cmd "Add the WakeMeOps apt repo (third-party)" bash -c '
         set -e
         sudo mkdir -p -m 755 /etc/apt/keyrings
-        curl -sSL https://raw.githubusercontent.com/upciti/wakemeops/main/assets/install_repository | sudo bash
-        sudo apt-get install -y glab'
+        curl -sSL https://raw.githubusercontent.com/upciti/wakemeops/main/assets/install_repository | sudo bash'
+    # Declined or failed: do not fall back to the distro's old glab.
+    [ -f /etc/apt/sources.list.d/wakemeops.sources ] || return 0
+    # Pin before installing anything, so the repo never gets a chance to
+    # replace other packages.
+    _pin_wakemeops
+    pkg_install glab
+}
+
+# WakeMeOps repackages a lot more than glab (fzf, gh, kubectl, ...) and its
+# builds outrank the distro's, so a plain `apt upgrade` would quietly swap
+# those packages over to it. Only glab may come from there: everything else
+# from that origin is pinned below 100, which apt never picks over an
+# installed or distro version. (`apt install pkg` still works for a package
+# that exists nowhere else.)
+_pin_wakemeops() {
+    local pin=/etc/apt/preferences.d/wakemeops want
+    want='# Managed by dotfiles (Misc/lib.sh). Only glab may come from WakeMeOps.
+Package: *
+Pin: origin deb.wakemeops.com
+Pin-Priority: 1
+
+Package: glab
+Pin: origin deb.wakemeops.com
+Pin-Priority: 500'
+    if [ -f "$pin" ] && [ "$(cat "$pin")" = "$want" ]; then
+        info "WakeMeOps already pinned to glab only"
+        return 0
+    fi
+    info "Pinning WakeMeOps to glab only -> $pin"
+    printf '%s\n' "$want" | sudo tee "$pin" >/dev/null
 }
 
 # [5] Nerd Font (Iosevka Term, Nerd Fonts v3 release archive)
@@ -436,16 +475,28 @@ install_font() {
     rm -rf "$tmp"
 }
 
-# [6] Neovim plugins (config is symlinked by link_dotfiles)
+# [6] Neovim plugins, treesitter parsers and LSP servers (config is symlinked
+# by link_dotfiles). Everything Neovim would otherwise download in the
+# background on its first launch is installed here, headlessly.
 setup_neovim() {
-    title "Setup Neovim (sync lazy.nvim plugins)"
+    title "Setup Neovim (plugins, treesitter parsers, LSP servers)"
     if ! command -v nvim >/dev/null 2>&1; then
         warn "nvim not found; run 'Install system packages' first."
         return 1
     fi
     run_cmd "Bootstrap & sync plugins (lazy.nvim)" \
         nvim --headless "+Lazy! sync" +qa
-    info "LSP servers/treesitter parsers install on first real launch via mason/treesitter."
+
+    # mason installs pyright and bash-language-server through npm.
+    _load_fnm_env
+    if ! command -v node >/dev/null 2>&1; then
+        warn "node not found — pyright / bashls will not install (run 'Install toolchains' first)."
+    fi
+    # Lists live in Neovim/lua/config/tools.lua; logic in config/bootstrap.lua.
+    if ! run_cmd "Install treesitter parsers + LSP servers (headless; a few minutes the first time)" \
+            nvim --headless "+lua require('config.bootstrap').run()" +qa; then
+        warn "Neovim bootstrap reported a failure — open nvim and check :Mason / :checkhealth."
+    fi
 }
 
 # [7] ZSH plugins + default shell
@@ -535,12 +586,7 @@ make_dirs() {
 health_check() {
     title "Health check (read-only)"
 
-    # node lives in fnm's per-shell directory, which only `fnm env` (run by
-    # zshrc) puts on PATH. Load it here, or node reads as missing whenever
-    # this runs from setup.sh or any shell that is not the configured zsh.
-    if ! command -v node >/dev/null 2>&1 && command -v fnm >/dev/null 2>&1; then
-        eval "$(fnm env --shell bash 2>/dev/null)"
-    fi
+    _load_fnm_env
 
     echo "Binaries:"
     local bin
@@ -587,6 +633,19 @@ health_check() {
             printf '  \033[1;32m✓\033[0m %s\n' "$dst"
         else
             printf '  \033[1;33m!\033[0m %s (exists but is NOT our symlink — run Link dotfiles)\n' "$dst"
+        fi
+    done
+
+    echo "Neovim:"
+    local nvim_data="$HomeDirectory/.local/share/nvim" what dir n
+    for what in "plugins:lazy" "treesitter parsers:site/parser" "LSP servers (mason):mason/packages"; do
+        dir="$nvim_data/${what##*:}"
+        n=0
+        [ -d "$dir" ] && n="$(find "$dir" -mindepth 1 -maxdepth 1 | wc -l)"
+        if [ "$n" -gt 0 ]; then
+            printf '  \033[1;32m✓\033[0m %-22s %s\n' "${what%%:*}" "$n"
+        else
+            printf '  \033[1;31m✗\033[0m %-22s none (run Setup Neovim)\n' "${what%%:*}"
         fi
     done
 

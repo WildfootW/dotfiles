@@ -53,6 +53,10 @@ Note the modernization swaps: **nvm → fnm**, **pyenv → uv**, **agnoster → 
 Lua config under `Neovim/` (`init.lua` + `lua/config/` + `lua/plugins/`), built
 on **lazy.nvim** + treesitter + native LSP + blink.cmp. `link_dotfiles` symlinks
 the whole `Neovim/` dir to `~/.config/nvim`. There is no python venv anymore.
+Treesitter parsers and mason LSP servers are listed once, in
+`lua/config/tools.lua`; the plugin specs read it, and so does
+`lua/config/bootstrap.lua`, which `setup_neovim` runs headlessly so nothing is
+left to download on first launch. Add a parser or server to `tools.lua` only.
 See [Neovim/README.md](Neovim/README.md) for the old→new plugin map and keymaps.
 
 ## SSH
@@ -66,4 +70,5 @@ interactive passphrase** and refuses to overwrite an existing key.
 
 - `Misc/make_my_workplace_dir.sh` creates a flat structure: `~/Workplace`, `~/Cybersecurity`, `~/.local/bin`. Its header's "Copyleft … rights reversed" is an intentional pun, not a typo — leave it.
 - `Tmux/oh-my-tmux` and `Zshell/ohmyzsh` are submodules. `oh-my-tmux` is **WildfootW's fork** (upstream gpakosz/.tmux + a `.tmux.conf`→`tmux.conf` rename so the symlinks work + personal `tmux.conf.local`). Do NOT repoint it at upstream; refresh the engine in place (see README "Submodules out of date").
+- WakeMeOps (third-party apt repo, added for `glab`) is pinned by `_pin_wakemeops` to supply **only glab**. If another package should come from it, add a stanza there rather than removing the pin.
 - `Templates/` holds `=template=*` boilerplate; consumed by the `vim-template` plugin via `g:templates_directory` (`~/dotfiles/Templates`).

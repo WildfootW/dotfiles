@@ -103,7 +103,15 @@ The optional **CLI tools** step (`install_cli_tools`, menu `[11]`) installs
 ansible, sshpass, nmap, mtr, dig, python3-venv/pip from the distro, plus `gh`
 from the official GitHub CLI apt repo and `glab` from the third-party
 [WakeMeOps](https://docs.wakemeops.com/) apt repo — the distro builds of both
-lag far behind upstream.
+lag far behind upstream. WakeMeOps repackages many other tools too, so it is
+pinned in `/etc/apt/preferences.d/wakemeops` to supply **only `glab`**;
+otherwise `apt upgrade` would switch packages like `fzf` over to it.
+
+**Neovim** is fully set up by the installer: after the plugin sync it runs a
+headless bootstrap (`Neovim/lua/config/bootstrap.lua`) that installs the
+treesitter parsers and the mason LSP servers listed in
+`Neovim/lua/config/tools.lua`, so the first launch has nothing left to
+download.
 
 ## Troubleshooting
 

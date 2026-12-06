@@ -22,7 +22,7 @@ menu() {
    [3]  Link dotfiles into \$HOME      (symlink, never overwrites)
    [4]  Install toolchains            (fnm / uv / rustup / starship / claude)
    [5]  Install Nerd Font             ($NERD_FONT_NAME $NERD_FONT_VERSION)
-   [6]  Setup Neovim                  (lazy.nvim sync)
+   [6]  Setup Neovim                  (plugins / parsers / LSP servers)
    [7]  Setup ZSH plugins + chsh
    [8]  Configure git
    [9]  Setup SSH key                 (~/.ssh/id_ed25519)

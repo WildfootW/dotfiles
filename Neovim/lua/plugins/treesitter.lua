@@ -9,12 +9,9 @@ return {
     lazy = false,
     build = ":TSUpdate",
     config = function()
-      require("nvim-treesitter").install({
-        "lua", "vim", "vimdoc", "bash",
-        "python", "c", "cpp", "rust", "go",
-        "javascript", "typescript", "html", "css", "json", "yaml",
-        "markdown", "markdown_inline",
-      })
+      -- The parser list lives in config/tools.lua (shared with the headless
+      -- bootstrap the installer runs).
+      require("nvim-treesitter").install(require("config.tools").parsers)
       -- Enable treesitter highlighting for any buffer whose parser is present.
       vim.api.nvim_create_autocmd("FileType", {
         callback = function(args)

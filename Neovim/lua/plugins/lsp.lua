@@ -28,10 +28,12 @@ return {
       -- so we do NOT call lspconfig[server].setup() ourselves (that would
       -- attach each server twice). Capabilities are applied to every server
       -- through the native vim.lsp.config("*", ...) default (Neovim 0.11+).
-      -- pyright + bash-language-server are Node-based; setup_toolchains installs
-      -- Node via fnm so mason can install them. lua_ls/clangd are standalone.
+      -- The server list lives in config/tools.lua (shared with the headless
+      -- bootstrap the installer runs). pyright + bash-language-server are
+      -- Node-based; install_toolchains installs Node via fnm so mason can
+      -- install them. lua_ls/clangd are standalone.
       require("mason-lspconfig").setup({
-        ensure_installed = { "lua_ls", "clangd", "pyright", "bashls" },
+        ensure_installed = require("config.tools").lsp_servers,
       })
       vim.lsp.config("*", {
         capabilities = require("blink.cmp").get_lsp_capabilities(),
